@@ -29,6 +29,20 @@ header{padding:0 0 10px;}
 .contact-item svg{width:16px; height:16px; flex-shrink:0;}
 .body-content{padding:22px 20px 0;}
 
+/* Banner de portada (lib/categories.js -> BANNER): negro con la letra del
+   logo. Al tocarlo filtra esa categoria y baja hasta los productos. */
+.home-banner{
+  display:block; width:100%; margin:0 0 18px; padding:24px 16px 18px; border:0;
+  border-radius:var(--radius); background:#000; color:var(--brand); text-align:center;
+  cursor:pointer; font-family:inherit; transition:transform .15s ease;
+}
+.home-banner:hover{transform:translateY(-2px);}
+.home-banner-title{
+  display:block; font-family:'Bungee Shade',sans-serif; font-weight:400;
+  font-size:clamp(34px,9vw,72px); line-height:1; letter-spacing:1px;
+}
+.home-banner-cta{display:block; margin-top:12px; color:#fff; font-size:13px; font-weight:700; letter-spacing:.5px;}
+
 .search-input{
   width:100%; padding:12px 16px; border-radius:999px; border:2px solid var(--pill-bg);
   font-size:14px; font-family:inherit; margin-bottom:18px; outline:none;

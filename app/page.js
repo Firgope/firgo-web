@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { thumbUrl } from '../lib/photos';
-import { conNombre } from '../lib/categories';
+import { conNombre, BANNER } from '../lib/categories';
 
 const WHATSAPP_NUMBER = '51994859150';
 
@@ -88,6 +88,15 @@ export default function Home() {
   const [zoomed, setZoomed] = useState(false);
   const [zoomPos, setZoomPos] = useState({ x: 50, y: 50 });
   const [toastMsg, setToastMsg] = useState('');
+  const catsRef = useRef(null);
+
+  // Banner de portada: filtra su categoria, limpia la busqueda (si no, podria
+  // quedar la lista vacia) y baja hasta las categorias para ver los productos.
+  function abrirBanner() {
+    setSearch('');
+    setActiveCat(BANNER.categoria);
+    if (catsRef.current) catsRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   useEffect(() => {
     loadProducts();
@@ -310,6 +319,13 @@ export default function Home() {
         </div>
 
         <div className="body-content">
+          {BANNER && cats.some((c) => c.id === BANNER.categoria) && (
+            <button className="home-banner" onClick={abrirBanner}>
+              <span className="home-banner-title">{BANNER.titulo}</span>
+              <span className="home-banner-cta">{BANNER.boton}</span>
+            </button>
+          )}
+
           <input
             className="search-input"
             type="text"
@@ -326,7 +342,7 @@ export default function Home() {
             </select>
           </div>
 
-          <div className="cats">
+          <div className="cats" ref={catsRef}>
             <button
               className={'cat-btn ' + (activeCat === 'all' ? 'active' : '')}
               onClick={() => setActiveCat('all')}
