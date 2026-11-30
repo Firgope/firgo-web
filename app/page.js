@@ -319,7 +319,9 @@ export default function Home() {
         </div>
 
         <div className="body-content">
-          {BANNER && cats.some((c) => c.id === BANNER.categoria) && (
+          {/* Sale desde el inicio (sin esperar las categorias, para que no empuje
+              el buscador al cargar) y se esconde si la categoria no existe. */}
+          {BANNER && (cats.length === 0 || cats.some((c) => c.id === BANNER.categoria)) && (
             <button className="home-banner" onClick={abrirBanner}>
               <span className="home-banner-title">{BANNER.titulo}</span>
               <span className="home-banner-cta">{BANNER.boton}</span>
