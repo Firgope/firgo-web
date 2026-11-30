@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import { thumbUrl, storagePath } from '../../lib/photos';
+import { conNombre } from '../../lib/categories';
 
 // Plan gratis de Supabase: 1 GB para fotos.
 const STORAGE_LIMIT_BYTES = 1024 * 1024 * 1024;
@@ -112,7 +113,7 @@ export default function Admin() {
       .from('categories')
       .select('*')
       .order('sort_order', { ascending: true });
-    if (!error && data) setCats(data);
+    if (!error && data) setCats(data.map(conNombre));
   }
 
   function checkPassword() {

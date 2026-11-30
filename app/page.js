@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { thumbUrl } from '../lib/photos';
+import { conNombre } from '../lib/categories';
 
 const WHATSAPP_NUMBER = '51994859150';
 
@@ -109,7 +110,7 @@ export default function Home() {
       .from('categories')
       .select('*')
       .order('sort_order', { ascending: true });
-    if (!error && data) setCats(data);
+    if (!error && data) setCats(data.map(conNombre));
   }
 
   function showToastMsg(msg) {
