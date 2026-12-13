@@ -1,0 +1,6 @@
+{
+  "redirects": [
+    { "source": "/", "destination": "https://somosfirgo.com/", "permanent": false },
+    { "source": "/:path*", "destination": "https://somosfirgo.com/:path*", "permanent": false }
+  ]
+}
