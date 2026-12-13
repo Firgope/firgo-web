@@ -65,6 +65,7 @@ async function servirFoto(request, env, ctx, ruta) {
   headers.set('Content-Type', 'image/jpeg');
   headers.set('Cache-Control', 'public, max-age=31536000, immutable');
   headers.set('ETag', obj.httpEtag);
+  headers.set('Content-Length', String(obj.size));
   resp = new Response(obj.body, { headers });
   ctx.waitUntil(cache.put(cacheKey, resp.clone()));
   return request.method === 'HEAD' ? new Response(null, resp) : resp;
