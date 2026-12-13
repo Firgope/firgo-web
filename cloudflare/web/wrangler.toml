@@ -6,6 +6,12 @@ main = "worker.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
+# Dominio propio (comprado en Cloudflare el 13-dic-2026)
+routes = [
+  { pattern = "somosfirgo.com", custom_domain = true },
+  { pattern = "www.somosfirgo.com", custom_domain = true },
+]
+
 [assets]
 directory = "../../out"
 binding = "ASSETS"

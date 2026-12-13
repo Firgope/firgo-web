@@ -1,13 +1,13 @@
 import './globals.css';
 
 export const metadata = {
-  metadataBase: new URL('https://firgo-web.vercel.app'),
+  metadataBase: new URL('https://somosfirgo.com'),
   title: 'Firgo',
   description: 'Tesoritos Vintage :) - Muebles, ropa vintage, libros y decoracion',
   openGraph: {
     title: 'Firgo',
     description: 'Tesoritos Vintage :)',
-    url: 'https://firgo-web.vercel.app',
+    url: 'https://somosfirgo.com',
     siteName: 'Firgo',
     images: [{ url: '/og-image.png', width: 1200, height: 630 }],
     locale: 'es_PE',
