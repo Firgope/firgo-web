@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabaseClient';
-import { thumbUrl, storagePath } from '../../lib/photos';
+import { thumbUrl, storagePath, fotosApi } from '../../lib/photos';
 import { conNombre } from '../../lib/categories';
 
-// Plan gratis de Supabase: 1 GB para fotos.
-const STORAGE_LIMIT_BYTES = 1024 * 1024 * 1024;
+// Plan gratis de Cloudflare R2: 10 GB para fotos.
+const STORAGE_LIMIT_BYTES = 10 * 1024 * 1024 * 1024;
 
 export default function Admin() {
   const [unlocked, setUnlocked] = useState(false);
@@ -74,25 +74,11 @@ export default function Admin() {
     }
   }, [unlocked]);
 
-  // Suma el peso de todos los archivos del bucket (recorriendo carpetas) para
-  // mostrar cuanto queda del 1 GB gratis.
+  // Pide al servidor de fotos el peso de cada archivo, para mostrar cuanto
+  // queda de los 10 GB gratis.
   async function loadStorage() {
     try {
-      const sizes = {};
-      const folders = [''];
-      while (folders.length > 0) {
-        const prefix = folders.pop();
-        for (let offset = 0; ; offset += 1000) {
-          const { data, error } = await supabase.storage.from('product-images').list(prefix, { limit: 1000, offset });
-          if (error) throw error;
-          data.forEach((item) => {
-            const path = prefix ? prefix + '/' + item.name : item.name;
-            if (item.id === null) folders.push(path);
-            else sizes[path] = (item.metadata && item.metadata.size) || 0;
-          });
-          if (data.length < 1000) break;
-        }
-      }
+      const { sizes } = await fotosApi('/api/uso', passInput);
       setStorageSizes(sizes);
     } catch (err) {
       console.error('No se pudo calcular el espacio usado:', err);
@@ -116,10 +102,14 @@ export default function Admin() {
     if (!error && data) setCats(data.map(conNombre));
   }
 
-  function checkPassword() {
-    if (passInput === process.env.NEXT_PUBLIC_ADMIN_PASSWORD) {
+  // La clave la comprueba el servidor de fotos: ya no esta en el JS publico.
+  // Se guarda en memoria (passInput) para subir y borrar fotos.
+  async function checkPassword() {
+    try {
+      await fotosApi('/api/entrar', passInput, { method: 'POST' });
+      setStatus(null);
       setUnlocked(true);
-    } else {
+    } catch (err) {
       setStatus({ type: 'error', msg: 'Contrase\u00f1a incorrecta' });
     }
   }
@@ -276,20 +266,18 @@ export default function Admin() {
   // cache por un ano sin riesgo de mostrar una version vieja.
   async function uploadPhoto(file) {
     const base = 'v2/' + Date.now() + '-' + Math.random().toString(36).slice(2);
-    const opts = { contentType: 'image/jpeg', cacheControl: '31536000' };
-    const { error: mainError } = await supabase.storage.from('product-images').upload(base + '.jpg', file, opts);
-    if (mainError) throw mainError;
+    const subir = (ruta, cuerpo) =>
+      fotosApi('/product-images/' + ruta, passInput, { method: 'PUT', body: cuerpo, headers: { 'Content-Type': 'image/jpeg' } });
+    const { url } = await subir(base + '.jpg', file);
     // Si la miniatura falla no se pierde la foto: el catalogo usa la grande.
     try {
       const bitmap = await createImageBitmap(file);
       const { blob } = await encodeBitmap(bitmap, 800, 0.85);
-      const { error: thumbError } = await supabase.storage.from('product-images').upload(base + '_thumb.jpg', blob, opts);
-      if (thumbError) throw thumbError;
+      await subir(base + '_thumb.jpg', blob);
     } catch (err) {
       console.error('No se pudo crear la miniatura:', err);
     }
-    const { data: pub } = supabase.storage.from('product-images').getPublicUrl(base + '.jpg');
-    return pub.publicUrl;
+    return url;
   }
 
   // Sube varias fotos, de a 3 a la vez, respetando el orden. Si alguna
@@ -322,7 +310,13 @@ export default function Admin() {
       const thumbPath = storagePath(thumbUrl(u));
       if (thumbPath && thumbPath !== path) paths.push(thumbPath);
     });
-    if (paths.length > 0) await supabase.storage.from('product-images').remove(paths);
+    if (paths.length > 0) {
+      await fotosApi('/api/borrar', passInput, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paths }),
+      });
+    }
   }
 
   // Borra del storage solo las fotos que ya no usa NINGUN producto. Un
@@ -566,7 +560,7 @@ export default function Admin() {
               <div style={{ width: Math.min(storagePct, 100) + '%', background: storageColor, height: '100%' }} />
             </div>
             <p style={{ fontSize: 13, marginTop: 8 }}>
-              {formatMB(storageUsed) + ' de 1 GB usados (' + storagePct + '%)'}
+              {formatMB(storageUsed) + ' de 10 GB usados (' + storagePct + '%)'}
             </p>
             {storagePct >= 80 ? (
               <>

@@ -1,0 +1,10 @@
+# Servidor de fotos de Firgo (ver worker.js). Publicar con:
+#   cd cloudflare/fotos && wrangler deploy
+name = "firgo-fotos"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[r2_buckets]]
+binding = "FOTOS"
+bucket_name = "firgo-fotos"
