@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { thumbUrl } from '../../../lib/photos';
+import { thumbUrl } from '../../lib/photos';
 
 export default function ProductGallery({ images, alt }) {
   const [index, setIndex] = useState(0);

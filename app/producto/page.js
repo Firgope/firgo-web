@@ -1,35 +1,58 @@
-import { supabase } from '../../../lib/supabaseClient';
-import { thumbUrl } from '../../../lib/photos';
+'use client';
+
+// Pagina de un producto. La direccion publica es /p/<id>: el worker de la web
+// (cloudflare/web/worker.js) sirve esta pagina para esas rutas y le pone el
+// titulo, precio y foto en las etiquetas de vista previa (WhatsApp, Instagram).
+// Aqui se lee el id de la direccion y se cargan los datos desde Supabase.
+
+import { useEffect, useState } from 'react';
+import { supabase } from '../../lib/supabaseClient';
 import ProductGallery from './ProductGallery';
 
-export async function generateMetadata({ params }) {
-  const { data: p } = await supabase.from('products').select('*').eq('id', params.id).single();
-  if (!p) {
-    return { title: 'Producto no encontrado - Firgo' };
-  }
-  const plainName = p.name.replace(/\*\*/g, '').replace(/\*/g, '');
-  // La vista previa del link (WhatsApp, Instagram) usa la miniatura: pesa
-  // ~150 KB, y WhatsApp suele no mostrar la imagen si es muy pesada.
-  const photo = p.image_urls && p.image_urls[0] ? thumbUrl(p.image_urls[0]) : undefined;
-  return {
-    title: plainName + ' - Firgo',
-    description: 'S/ ' + p.price + (p.medidas ? ' - ' + p.medidas : ''),
-    openGraph: {
-      title: plainName,
-      description: 'S/ ' + p.price,
-      images: photo ? [{ url: photo }] : undefined,
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: plainName,
-      description: 'S/ ' + p.price,
-      images: photo ? [photo] : undefined,
-    },
-  };
+function idDeLaDireccion() {
+  const m = window.location.pathname.match(/^\/p\/([^/]+)/);
+  if (m) return decodeURIComponent(m[1]);
+  return new URLSearchParams(window.location.search).get('id');
 }
 
-export default async function ProductPage({ params }) {
-  const { data: p } = await supabase.from('products').select('*').eq('id', params.id).single();
+export default function ProductPage() {
+  const [p, setP] = useState(undefined); // undefined = cargando, null = no existe
+
+  useEffect(() => {
+    const id = idDeLaDireccion();
+    if (!id) {
+      setP(null);
+      return;
+    }
+    supabase
+      .from('products')
+      .select('*')
+      .eq('id', id)
+      .single()
+      .then(({ data }) => {
+        setP(data || null);
+        if (data) document.title = data.name.replace(/\*\*/g, '').replace(/\*/g, '') + ' - Firgo';
+      });
+  }, []);
+
+  const logo = (
+    <div className="logo-band" style={{ padding: '18px 0', textAlign: 'center' }}>
+      <a href="/" style={{ textDecoration: 'none' }}>
+        <h1 className="logo" style={{ fontSize: 48 }}>FIRGO</h1>
+      </a>
+    </div>
+  );
+
+  if (p === undefined) {
+    return (
+      <div className="wrap">
+        {logo}
+        <div className="body-content" style={{ maxWidth: 480, margin: '0 auto' }}>
+          <p style={{ opacity: 0.6 }}>Cargando...</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!p) {
     return (
@@ -48,11 +71,7 @@ export default async function ProductPage({ params }) {
 
   return (
     <div className="wrap">
-      <div className="logo-band" style={{ padding: '18px 0', textAlign: 'center' }}>
-        <a href="/" style={{ textDecoration: 'none' }}>
-          <h1 className="logo" style={{ fontSize: 48 }}>FIRGO</h1>
-        </a>
-      </div>
+      {logo}
       <div className="body-content" style={{ maxWidth: 480, margin: '0 auto' }}>
         {p.image_urls && p.image_urls.length > 0 && (
           <ProductGallery images={p.image_urls} alt={plainName} />
