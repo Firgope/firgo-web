@@ -26,6 +26,9 @@ export default function Admin() {
   const [adminSearch, setAdminSearch] = useState('');
   const [adminCatFilter, setAdminCatFilter] = useState('all');
   const [storageSizes, setStorageSizes] = useState(null); // { 'ruta/en/bucket.jpg': bytes }
+  const [preciosRespaldo, setPreciosRespaldo] = useState(null); // copia antes de quitar tachados
+  const [preciosBusy, setPreciosBusy] = useState(false);
+  const [preciosMsg, setPreciosMsg] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const [newCatName, setNewCatName] = useState('');
@@ -71,8 +74,105 @@ export default function Admin() {
       loadProducts();
       loadCats();
       loadStorage();
+      loadPreciosRespaldo();
     }
   }, [unlocked]);
+
+  async function loadPreciosRespaldo() {
+    try {
+      setPreciosRespaldo(await fotosApi('/api/precios-respaldo', passInput));
+    } catch (err) {
+      console.error('No se pudo leer la copia de precios:', err);
+    }
+  }
+
+  // Un producto muestra precio tachado si esta en la categoria 'sale' (CYBER)
+  // y su precio original es mayor que el precio actual (igual que el catalogo).
+  function tieneTachado(p) {
+    return (p.categories || []).includes('sale') && p.original_price && Number(p.original_price) > Number(p.price);
+  }
+
+  // QUITAR PRECIOS TACHADOS: el precio vuelve al original y se borra el
+  // tachado. Antes se guarda una copia en el servidor de fotos para poder
+  // restaurarlos con el otro boton.
+  async function quitarTachados() {
+    const lista = products.filter(tieneTachado);
+    if (lista.length === 0) return;
+    if (!confirm('Se quitar\u00e1 el precio tachado de ' + lista.length + ' productos y volver\u00e1n a su precio original. \u00bfSeguir?')) return;
+    setPreciosBusy(true);
+    setPreciosMsg(null);
+    try {
+      const copia = {
+        fecha: new Date().toISOString(),
+        items: lista.map((p) => ({ id: p.id, name: p.name, price: p.price, original_price: p.original_price })),
+      };
+      // Primero la copia: si no se pudo guardar, no se toca ningun precio.
+      await fotosApi('/api/precios-respaldo', passInput, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(copia),
+      });
+      setPreciosRespaldo(copia);
+      let fallidos = 0;
+      for (const p of lista) {
+        const { error } = await supabase
+          .from('products')
+          .update({ price: Number(p.original_price), original_price: null })
+          .eq('id', p.id);
+        if (error) fallidos++;
+      }
+      setPreciosMsg({
+        type: fallidos ? 'error' : 'ok',
+        msg: fallidos
+          ? 'Listo, pero ' + fallidos + ' productos no se pudieron cambiar. Intenta de nuevo.'
+          : 'Listo: ' + lista.length + ' productos volvieron a su precio original.',
+      });
+      loadProducts();
+    } catch (err) {
+      setPreciosMsg({ type: 'error', msg: 'No se cambi\u00f3 nada: ' + err.message });
+    } finally {
+      setPreciosBusy(false);
+    }
+  }
+
+  // Productos de la copia que se pueden restaurar: los que siguen existiendo
+  // y siguen con el precio que les puso "Quitar" (si Majo los edito a mano
+  // despues, no se pisan).
+  function restaurables() {
+    if (!preciosRespaldo || !preciosRespaldo.items) return [];
+    const porId = {};
+    products.forEach((p) => (porId[p.id] = p));
+    return preciosRespaldo.items.filter((it) => {
+      const p = porId[it.id];
+      return p && !p.original_price && Number(p.price) === Number(it.original_price);
+    });
+  }
+
+  async function restaurarTachados() {
+    const lista = restaurables();
+    if (lista.length === 0) return;
+    if (!confirm('Se volver\u00e1n a poner los precios tachados de ' + lista.length + ' productos, como estaban antes. \u00bfSeguir?')) return;
+    setPreciosBusy(true);
+    setPreciosMsg(null);
+    let fallidos = 0;
+    for (const it of lista) {
+      const { error } = await supabase
+        .from('products')
+        .update({ price: Number(it.price), original_price: Number(it.original_price) })
+        .eq('id', it.id);
+      if (error) fallidos++;
+    }
+    const saltados = preciosRespaldo.items.length - lista.length;
+    setPreciosMsg({
+      type: fallidos ? 'error' : 'ok',
+      msg:
+        'Listo: ' + (lista.length - fallidos) + ' productos tienen otra vez su precio tachado.' +
+        (saltados ? ' ' + saltados + ' no se tocaron porque se editaron o borraron despu\u00e9s.' : '') +
+        (fallidos ? ' ' + fallidos + ' fallaron: intenta de nuevo.' : ''),
+    });
+    loadProducts();
+    setPreciosBusy(false);
+  }
 
   // Pide al servidor de fotos el peso de cada archivo, para mostrar cuanto
   // queda de los 10 GB gratis.
@@ -591,6 +691,44 @@ export default function Admin() {
             )}
           </>
         )}
+      </div>
+
+      <div className="admin-card">
+        <h1>Precios tachados</h1>
+        {(() => {
+          const conTachado = products.filter(tieneTachado).length;
+          const porRestaurar = restaurables().length;
+          return (
+            <>
+              <p style={{ fontSize: 13, marginTop: 0 }}>
+                {conTachado === 0
+                  ? 'Ning\u00fan producto tiene precio tachado ahora.'
+                  : conTachado + ' productos tienen precio tachado.'}
+              </p>
+              <button
+                className="sold-toggle-btn"
+                disabled={preciosBusy || conTachado === 0}
+                onClick={quitarTachados}
+                style={{ marginRight: 8, marginBottom: 8 }}
+              >
+                {'Quitar todos los precios tachados'}
+              </button>
+              {porRestaurar > 0 && (
+                <button className="sold-toggle-btn" disabled={preciosBusy} onClick={restaurarTachados} style={{ marginBottom: 8 }}>
+                  {'Restaurar precios tachados (' + porRestaurar + ')'}
+                </button>
+              )}
+              <p style={{ fontSize: 12, opacity: 0.6, marginBottom: 0 }}>
+                {'Al quitarlos, cada producto vuelve a su precio original. "Restaurar" los deja como estaban la \u00faltima vez' +
+                  (preciosRespaldo && preciosRespaldo.fecha
+                    ? ' (copia del ' + new Date(preciosRespaldo.fecha).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' }) + ').'
+                    : '.')}
+              </p>
+              {preciosBusy && <p style={{ fontSize: 13 }}>{'Cambiando precios...'}</p>}
+              {preciosMsg && <p className={'status ' + preciosMsg.type}>{preciosMsg.msg}</p>}
+            </>
+          );
+        })()}
       </div>
 
       <div className="admin-card">

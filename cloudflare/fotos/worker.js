@@ -11,6 +11,8 @@
 //   POST   /api/entrar                 -> comprobar la clave     (pide clave)
 //   POST   /api/borrar  {paths:[...]}  -> borrar fotos           (pide clave)
 //   GET    /api/uso                    -> peso de cada archivo   (pide clave)
+//   GET    /api/precios-respaldo       -> copia de los precios tachados (pide clave)
+//   PUT    /api/precios-respaldo       -> guardar esa copia      (pide clave)
 //
 // La clave del admin es un "secret" del worker (wrangler secret put CLAVE_ADMIN):
 // no esta en el codigo ni en el JS publico de la web. Llega en el
@@ -75,7 +77,7 @@ async function listarUso(env) {
   const sizes = {};
   let cursor;
   do {
-    const r = await env.FOTOS.list({ cursor, limit: 1000 });
+    const r = await env.FOTOS.list({ prefix: 'v2/', cursor, limit: 1000 });
     r.objects.forEach((o) => (sizes[o.key] = o.size));
     cursor = r.truncated ? r.cursor : undefined;
   } while (cursor);
@@ -115,6 +117,23 @@ export default {
       if (url.pathname === '/api/entrar' && metodo === 'POST') return json({ ok: true });
 
       if (url.pathname === '/api/uso' && metodo === 'GET') return json({ sizes: await listarUso(env) });
+
+      // Copia de los precios antes de "Quitar precios tachados", para poder
+      // restaurarlos. Se guarda en R2 fuera de v2/ (no cuenta como foto).
+      if (url.pathname === '/api/precios-respaldo') {
+        const clave = 'config/precios-respaldo.json';
+        if (metodo === 'GET') {
+          const obj = await env.FOTOS.get(clave);
+          return json(obj ? await obj.json() : null);
+        }
+        if (metodo === 'PUT') {
+          const body = await request.text();
+          if (body.length > 1024 * 1024) return json({ error: 'Respaldo demasiado grande' }, 413);
+          JSON.parse(body); // que sea JSON valido
+          await env.FOTOS.put(clave, body, { httpMetadata: { contentType: 'application/json' } });
+          return json({ ok: true });
+        }
+      }
 
       if (url.pathname === '/api/borrar' && metodo === 'POST') {
         const body = await request.json().catch(() => ({}));
