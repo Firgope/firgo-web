@@ -83,6 +83,9 @@ export default function Home() {
   const [sortBy, setSortBy] = useState('recent');
   const [cart, setCart] = useState({});
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [ficha, setFicha] = useState(null); // producto abierto en la ficha
+  const [fichaIndex, setFichaIndex] = useState(0);
+  const fichaFotosRef = useRef(null);
   const [galleryProduct, setGalleryProduct] = useState(null);
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [zoomed, setZoomed] = useState(false);
@@ -138,12 +141,61 @@ export default function Home() {
     setCart(next);
   }
 
-  function openGallery(p) {
+  function openGallery(p, index = 0) {
     if (!p.image_urls || p.image_urls.length === 0) return;
     setGalleryProduct(p);
-    setGalleryIndex(0);
+    setGalleryIndex(index);
     setZoomed(false);
   }
+
+  // FICHA DEL PRODUCTO: al tocar un producto se abre una ficha encima del
+  // catalogo (fotos deslizables + descripcion, precio y botones). La
+  // direccion cambia a /p/<id> para que el boton "atras" del celular la
+  // cierre y no saque a la persona de la web. Al cerrarla se vuelve al mismo
+  // punto del catalogo.
+  function openFicha(p) {
+    setFicha(p);
+    setFichaIndex(0);
+    if (window.location.pathname !== '/p/' + p.id) {
+      window.history.pushState({ ficha: p.id }, '', '/p/' + p.id);
+    }
+  }
+  function closeFicha() {
+    if (window.history.state && window.history.state.ficha) window.history.back();
+    else setFicha(null);
+  }
+  useEffect(() => {
+    function onPopState(e) {
+      if (!(e.state && e.state.ficha)) {
+        setFicha(null);
+        setGalleryProduct(null);
+      }
+    }
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+  // Al deslizar las fotos de la ficha se actualizan los puntitos.
+  function onFichaScroll(e) {
+    const el = e.currentTarget;
+    setFichaIndex(Math.round(el.scrollLeft / el.clientWidth));
+  }
+  function irAFotoFicha(i) {
+    const el = fichaFotosRef.current;
+    if (!el || !ficha) return;
+    const n = ficha.image_urls.length;
+    const destino = (i + n) % n;
+    el.scrollTo({ left: destino * el.clientWidth, behavior: 'smooth' });
+  }
+  useEffect(() => {
+    if (!ficha || galleryProduct) return;
+    function onKey(e) {
+      if (e.key === 'Escape') closeFicha();
+      else if (e.key === 'ArrowRight') irAFotoFicha(fichaIndex + 1);
+      else if (e.key === 'ArrowLeft') irAFotoFicha(fichaIndex - 1);
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [ficha, fichaIndex, galleryProduct]);
   function closeGallery() {
     setGalleryProduct(null);
     setZoomed(false);
@@ -183,8 +235,9 @@ export default function Home() {
   // catalogo de fondo. Sin esto, en celular el dedo mueve la pagina de atras
   // en vez de interactuar con el visor: el toque se interpreta como gesto de
   // scroll y los botones de siguiente/anterior no llegan a responder.
+  const bloqueado = !!(ficha || galleryProduct);
   useEffect(() => {
-    if (!galleryProduct) return;
+    if (!bloqueado) return;
     const scrollY = window.scrollY;
     const body = document.body;
     const prev = {
@@ -204,7 +257,7 @@ export default function Home() {
       body.style.overflow = prev.overflow;
       window.scrollTo(0, scrollY);
     };
-  }, [galleryProduct]);
+  }, [bloqueado]);
   function handleZoomMove(e) {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = ((e.clientX - rect.left) / rect.width) * 100;
@@ -371,8 +424,8 @@ export default function Home() {
                 <div className="card" key={p.id}>
                   <div
                     className="thumb"
-                    onClick={() => openGallery(p)}
-                    style={{ cursor: p.image_urls && p.image_urls.length > 0 ? 'pointer' : 'default' }}
+                    onClick={() => openFicha(p)}
+                    style={{ cursor: 'pointer' }}
                   >
                     {p.image_urls && p.image_urls[0] ? (
                       <ThumbImage src={p.image_urls[0]} alt={p.name} />
@@ -386,7 +439,7 @@ export default function Home() {
                     {p.sold && <span className="sold-stamp">VENDIDO</span>}
                   </div>
                   <div className="card-body">
-                    <div className="card-name" title={plainName(p.name)}>{formatText(p.name)}</div>
+                    <div className="card-name" title={plainName(p.name)} onClick={() => openFicha(p)} style={{ cursor: 'pointer' }}>{formatText(p.name)}</div>
                     <div className="card-desc" title={p.description ? plainName(p.description) : undefined}>{p.description ? formatText(p.description) : ''}</div>
                     <div className="card-price">
                       {discountInfo(p) !== null && <span className="old-price">{'S/ ' + p.original_price}</span>}
@@ -456,6 +509,72 @@ export default function Home() {
           </div>
         )}
       </div>
+
+      {ficha && (
+        <div className="ficha-overlay" onClick={closeFicha}>
+          <div className="ficha" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={plainName(ficha.name)}>
+            <button className="ficha-close" onClick={closeFicha} aria-label="Cerrar">{'\u00d7'}</button>
+            <div className="ficha-fotos-wrap">
+              {ficha.image_urls && ficha.image_urls.length > 0 ? (
+                <div className="ficha-fotos" ref={fichaFotosRef} onScroll={onFichaScroll}>
+                  {ficha.image_urls.map((u, i) => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      key={u + '-' + i}
+                      src={i === 0 ? thumbUrl(u) : u}
+                      alt={plainName(ficha.name) + ' - foto ' + (i + 1)}
+                      loading={i === 0 ? 'eager' : 'lazy'}
+                      onClick={() => openGallery(ficha, i)}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="ficha-sin-foto">{'[sin foto]'}</div>
+              )}
+              {discountInfo(ficha) !== null && <span className="sale-stamp">{discountInfo(ficha) + '% OFF'}</span>}
+              {ficha.sold && <span className="sold-stamp">VENDIDO</span>}
+              {ficha.image_urls && ficha.image_urls.length > 1 && (
+                <>
+                  <button className="ficha-nav ficha-prev" onClick={() => irAFotoFicha(fichaIndex - 1)} aria-label="Foto anterior">{'\u2039'}</button>
+                  <button className="ficha-nav ficha-next" onClick={() => irAFotoFicha(fichaIndex + 1)} aria-label="Foto siguiente">{'\u203a'}</button>
+                  <div className="ficha-puntos">
+                    {ficha.image_urls.map((u, i) => (
+                      <span key={i} className={i === fichaIndex ? 'activo' : ''} />
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+            <div className="ficha-info">
+              <h2 className="ficha-nombre">{formatText(ficha.name)}</h2>
+              <div className="ficha-precio">
+                {discountInfo(ficha) !== null && <span className="old-price">{'S/ ' + ficha.original_price}</span>}
+                {'S/ ' + ficha.price}
+              </div>
+              {ficha.medidas && <div className="ficha-medidas">{ficha.medidas}</div>}
+              {ficha.description && <div className="ficha-desc">{formatText(ficha.description)}</div>}
+              <div className="ficha-acciones">
+                {ficha.sold ? (
+                  <button className="add-btn sold" disabled>{'VENDIDO'}</button>
+                ) : (
+                  <button className="add-btn" disabled={!!cart[ficha.id]} onClick={() => addToCart(ficha.id)}>
+                    {cart[ficha.id] ? 'Agregado al carrito' : 'Lo quiero'}
+                  </button>
+                )}
+                <button className="share-btn" onClick={() => shareProduct(ficha)} aria-label="Compartir">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <circle cx="18" cy="5" r="3" />
+                    <circle cx="6" cy="12" r="3" />
+                    <circle cx="18" cy="19" r="3" />
+                    <line x1="8.6" y1="10.6" x2="15.4" y2="6.4" />
+                    <line x1="8.6" y1="13.4" x2="15.4" y2="17.6" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {galleryProduct && (
         <div className="gallery-overlay" onClick={closeGallery}>
